@@ -7,6 +7,21 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 interface PurchaseRepository {
+    fun observePurchaseSummaries(): Flow<List<Purchase>>
+
+    fun observePurchasePage(
+        matchQuery: String?,
+        allCategories: Boolean,
+        categories: List<String>,
+        warranty: String,
+        today: LocalDate,
+        warrantyLimit: LocalDate,
+        documents: String,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        limit: Int,
+        offset: Int
+    ): Flow<List<PurchaseWithAttachments>>
     fun getAllPurchases(): Flow<List<PurchaseWithAttachments>>
 
     suspend fun getPurchaseById(id: String): PurchaseWithAttachments?

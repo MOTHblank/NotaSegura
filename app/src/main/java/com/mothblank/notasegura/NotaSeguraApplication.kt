@@ -35,7 +35,7 @@ class NotaSeguraApplication : Application() {
             applicationContext,
             AppDatabase::class.java,
             "nota-segura-v2.db"
-        ).addMigrations(DatabaseMigrations.MIGRATION_1_2).build()
+        ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3).build()
     }
 
     val purchaseRepository: PurchaseRepository by lazy {

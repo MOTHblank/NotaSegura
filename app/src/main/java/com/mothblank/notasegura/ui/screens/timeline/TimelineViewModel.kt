@@ -7,6 +7,9 @@ import com.mothblank.notasegura.domain.model.Payment
 import com.mothblank.notasegura.domain.model.PurchaseWithAttachments
 import com.mothblank.notasegura.domain.repository.PaymentRepository
 import com.mothblank.notasegura.util.CategoryNormalizer
+import com.mothblank.notasegura.util.PurchaseSearchQuery
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,6 +114,9 @@ private data class TimelineFilters(
     val period: PurchasePeriod
 )
 
+data class TimelinePage(val items: List<PurchaseWithAttachments> = emptyList(), val hasMore: Boolean = false)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class TimelineViewModel(
     private val documentStore: PurchaseDocumentStore,
     private val paymentRepository: PaymentRepository
@@ -129,7 +135,10 @@ class TimelineViewModel(
     private val _purchasePeriod = MutableStateFlow(PurchasePeriod.ALL)
     val purchasePeriod = _purchasePeriod.asStateFlow()
 
-    private val allPurchases = documentStore.getAllPurchases()
+    private val pageSize = 40
+    private val visibleLimit = MutableStateFlow(pageSize)
+
+    private val allPurchases = documentStore.observePurchaseSummaries()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -162,54 +171,52 @@ class TimelineViewModel(
         )
     }
 
-    val uiState: StateFlow<List<PurchaseWithAttachments>> =
-        combine(allPurchases, filters, currentDate) { items, filters, today ->
-            items.filter { item ->
-                val purchase = item.purchase
-                val matchesQuery = filters.query.isBlank() ||
-                    purchase.productName.contains(filters.query, ignoreCase = true) ||
-                    purchase.merchant.orEmpty().contains(filters.query, ignoreCase = true) ||
-                    CategoryNormalizer.key(purchase.category).contains(CategoryNormalizer.key(filters.query)) ||
-                    purchase.modelNumber.orEmpty().contains(filters.query, ignoreCase = true) ||
-                    purchase.serialNumber.orEmpty().contains(filters.query, ignoreCase = true) ||
-                    purchase.notes.contains(filters.query, ignoreCase = true) ||
-                    item.attachments.any { it.ocrText.orEmpty().contains(filters.query, ignoreCase = true) }
-                val matchesCategory = filters.category == null ||
-                    CategoryNormalizer.key(purchase.category) == CategoryNormalizer.key(filters.category)
-                val end = purchase.warrantyEndDate
-                val matchesWarranty = when (filters.warranty) {
-                    WarrantyFilter.ALL -> true
-                    WarrantyFilter.ACTIVE -> end != null && !end.isBefore(today)
-                    WarrantyFilter.EXPIRING_SOON ->
-                        end != null && !end.isBefore(today) && !end.isAfter(today.plusDays(30))
-                    WarrantyFilter.EXPIRED -> end != null && end.isBefore(today)
-                    WarrantyFilter.NONE -> end == null
+    val page: StateFlow<TimelinePage> =
+        combine(allPurchases, filters, currentDate, visibleLimit) { purchases, filters, today, limit ->
+            val matchingCategories = filters.category?.let { selected ->
+                purchases.map { it.category }.distinct().filter {
+                    CategoryNormalizer.key(it) == CategoryNormalizer.key(selected)
                 }
-                val matchesAttachments = when (filters.attachments) {
-                    AttachmentFilter.ALL -> true
-                    AttachmentFilter.WITH_DOCUMENTS -> item.attachments.isNotEmpty()
-                    AttachmentFilter.WITHOUT_DOCUMENTS -> item.attachments.isEmpty()
-                }
-                val matchesPeriod = when (filters.period) {
-                    PurchasePeriod.ALL -> true
-                    PurchasePeriod.LAST_30_DAYS ->
-                        !purchase.purchaseDate.isBefore(today.minusDays(29)) &&
-                            !purchase.purchaseDate.isAfter(today)
-                    PurchasePeriod.THIS_YEAR -> purchase.purchaseDate.year == today.year
-                }
-                matchesQuery && matchesCategory && matchesWarranty &&
-                    matchesAttachments && matchesPeriod
+            }.orEmpty()
+            val startDate = when (filters.period) {
+                PurchasePeriod.ALL -> null
+                PurchasePeriod.LAST_30_DAYS -> today.minusDays(29)
+                PurchasePeriod.THIS_YEAR -> today.withDayOfYear(1)
             }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = emptyList()
-        )
+            val endDate = when (filters.period) {
+                PurchasePeriod.ALL -> null
+                PurchasePeriod.LAST_30_DAYS -> today
+                PurchasePeriod.THIS_YEAR -> today.withMonth(12).withDayOfMonth(31)
+            }
+            documentStore.observePurchasePage(
+                matchQuery = PurchaseSearchQuery.toMatchQuery(filters.query),
+                allCategories = filters.category == null,
+                categories = matchingCategories,
+                warranty = filters.warranty.name,
+                today = today,
+                warrantyLimit = today.plusDays(30),
+                documents = filters.attachments.name,
+                startDate = startDate,
+                endDate = endDate,
+                limit = limit + 1,
+                offset = 0
+            ).map { items -> TimelinePage(items.take(limit), items.size > limit) }
+        }.flatMapLatest { it }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TimelinePage())
+
+    val uiState: StateFlow<List<PurchaseWithAttachments>> = page.map { it.items }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    fun loadMore() {
+        if (page.value.hasMore) visibleLimit.value += pageSize
+    }
+
+    private fun resetPage() { visibleLimit.value = pageSize }
 
     val categories: StateFlow<List<String>> =
         allPurchases
             .map { items ->
-                CategoryNormalizer.distinctDisplay(items.map { it.purchase.category })
+                CategoryNormalizer.distinctDisplay(items.map { it.category })
             }
             .stateIn(
                 viewModelScope,
@@ -221,7 +228,7 @@ class TimelineViewModel(
         combine(allPurchases, paymentRepository.getAllPayments(), currentDate) {
                 purchases, payments, today ->
             buildAttentionDashboard(
-                purchases = purchases,
+                purchases = purchases.map { PurchaseWithAttachments(it, emptyList()) },
                 payments = payments,
                 today = today
             )
@@ -232,14 +239,16 @@ class TimelineViewModel(
         )
 
     fun onSearchQueryChange(query: String) {
+        resetPage()
         _searchQuery.value = query
     }
 
-    fun onWarrantyFilterSelected(filter: WarrantyFilter) { _warrantyFilter.value = filter }
-    fun onAttachmentFilterSelected(filter: AttachmentFilter) { _attachmentFilter.value = filter }
-    fun onPurchasePeriodSelected(period: PurchasePeriod) { _purchasePeriod.value = period }
+    fun onWarrantyFilterSelected(filter: WarrantyFilter) { resetPage(); _warrantyFilter.value = filter }
+    fun onAttachmentFilterSelected(filter: AttachmentFilter) { resetPage(); _attachmentFilter.value = filter }
+    fun onPurchasePeriodSelected(period: PurchasePeriod) { resetPage(); _purchasePeriod.value = period }
 
     fun clearFilters() {
+        resetPage()
         _searchQuery.value = ""
         _selectedCategory.value = null
         _warrantyFilter.value = WarrantyFilter.ALL
@@ -248,6 +257,7 @@ class TimelineViewModel(
     }
 
     fun onCategorySelected(category: String?) {
+        resetPage()
         _selectedCategory.value = category
     }
 }

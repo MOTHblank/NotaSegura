@@ -11,6 +11,24 @@ import java.time.LocalDate
 class PurchaseRepositoryImpl(
     private val dao: PurchaseDao
 ) : PurchaseRepository {
+    override fun observePurchaseSummaries(): Flow<List<Purchase>> = dao.observePurchaseSummaries()
+
+    override fun observePurchasePage(
+        matchQuery: String?,
+        allCategories: Boolean,
+        categories: List<String>,
+        warranty: String,
+        today: LocalDate,
+        warrantyLimit: LocalDate,
+        documents: String,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        limit: Int,
+        offset: Int
+    ): Flow<List<PurchaseWithAttachments>> = dao.observePurchasePage(
+        matchQuery, allCategories, categories, warranty, today, warrantyLimit, documents,
+        startDate, endDate, limit, offset
+    )
 
     override fun getAllPurchases(): Flow<List<PurchaseWithAttachments>> =
         dao.getAllPurchases()

@@ -381,4 +381,5 @@
     <string name="payment_stop_recurrence">Encerrar recorrência</string>
     <string name="payment_stop_recurrence_body">Os vencimentos futuros ainda não pagos serão removidos. Pagamentos concluídos serão preservados no histórico.</string>
 
+    <string name="purchase_load_more">Carregar mais compras</string>
 </resources>

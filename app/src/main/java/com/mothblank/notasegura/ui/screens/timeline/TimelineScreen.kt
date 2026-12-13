@@ -84,7 +84,8 @@ fun TimelineScreen(
         }
     )
 ) {
-    val purchases by viewModel.uiState.collectAsState()
+    val page by viewModel.page.collectAsState()
+    val purchases = page.items
     val searchQuery by viewModel.searchQuery.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
@@ -274,6 +275,16 @@ fun TimelineScreen(
                             previewAttachment = purchaseItem.attachments.firstOrNull()
                         }
                     )
+                }
+            }
+        }
+        if (page.hasMore) {
+            item(key = "load_more_purchases") {
+                TextButton(
+                    onClick = viewModel::loadMore,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.purchase_load_more))
                 }
             }
         }

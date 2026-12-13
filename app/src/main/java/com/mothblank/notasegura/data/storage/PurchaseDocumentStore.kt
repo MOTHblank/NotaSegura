@@ -34,6 +34,25 @@ class PurchaseDocumentStore(
     private val context: Context,
     private val repository: PurchaseRepository
 ) {
+    fun observePurchaseSummaries(): Flow<List<Purchase>> = repository.observePurchaseSummaries()
+
+    fun observePurchasePage(
+        matchQuery: String?,
+        allCategories: Boolean,
+        categories: List<String>,
+        warranty: String,
+        today: LocalDate,
+        warrantyLimit: LocalDate,
+        documents: String,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        limit: Int,
+        offset: Int
+    ): Flow<List<PurchaseWithAttachments>> = repository.observePurchasePage(
+        matchQuery, allCategories, categories, warranty, today, warrantyLimit, documents,
+        startDate, endDate, limit, offset
+    )
+
     fun getAllPurchases(): Flow<List<PurchaseWithAttachments>> =
         repository.getAllPurchases()
 

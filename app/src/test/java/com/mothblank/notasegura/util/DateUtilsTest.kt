@@ -24,6 +24,16 @@ class DateUtilsTest {
     }
 
     @Test
+    fun editableDatesRequirePositiveFourDigitYears() {
+        assertNull(DateUtils.parseEditableDate("01/01/0000"))
+        assertNull(DateUtils.parseEditableDate("29/02/0000"))
+        assertNull(DateUtils.parseEditableDate("01/01/10000"))
+        assertNull(DateUtils.parseEditableDate("01/01/-001"))
+        assertEquals(LocalDate.of(1, 1, 1), DateUtils.parseEditableDate("01/01/0001"))
+        assertEquals(LocalDate.of(9999, 12, 31), DateUtils.parseEditableDate("31/12/9999"))
+    }
+
+    @Test
     fun pickerAndTextDatesRoundTrip() {
         val date = LocalDate.of(2020, 1, 3)
         assertEquals(date, DateUtils.datePickerMillisToLocalDate(DateUtils.localDateToDatePickerMillis(date)))

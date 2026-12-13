@@ -40,7 +40,7 @@ object DateUtils {
     fun parseEditableDate(value: String): LocalDate? {
         if (!editableDatePattern.matches(value)) return null
         return try {
-            LocalDate.parse(value, editableDateFormatter)
+            LocalDate.parse(value, editableDateFormatter).takeIf { it.year in 1..9999 }
         } catch (_: DateTimeParseException) {
             null
         }

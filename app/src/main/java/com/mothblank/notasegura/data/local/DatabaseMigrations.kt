@@ -7,8 +7,8 @@ import androidx.sqlite.execSQL
 
 object DatabaseMigrations {
     private val searchMigrationSql = listOf(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS purchase_search USING FTS4(productName TEXT NOT NULL, merchant TEXT, category TEXT NOT NULL, modelNumber TEXT, serialNumber TEXT, notes TEXT NOT NULL, tokenize=unicode61, content=purchases)",
-        "CREATE VIRTUAL TABLE IF NOT EXISTS attachment_search USING FTS4(ocrText TEXT, tokenize=unicode61, content=attachments)",
+        "CREATE VIRTUAL TABLE IF NOT EXISTS purchase_search USING FTS4(productName TEXT NOT NULL, merchant TEXT, category TEXT NOT NULL, modelNumber TEXT, serialNumber TEXT, notes TEXT NOT NULL, tokenize=unicode61, content=`purchases`)",
+        "CREATE VIRTUAL TABLE IF NOT EXISTS attachment_search USING FTS4(ocrText TEXT, tokenize=unicode61, content=`attachments`)",
         "INSERT INTO purchase_search(purchase_search) VALUES('rebuild')",
         "INSERT INTO attachment_search(attachment_search) VALUES('rebuild')"
     )
